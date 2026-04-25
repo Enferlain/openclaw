@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
@@ -202,6 +203,10 @@ function createBuildRequirementDeps(
       path.join(tmp, filePath),
     ),
   };
+}
+
+function hashDirtyStatus(output: string) {
+  return createHash("sha256").update(output.trimEnd()).digest("hex");
 }
 
 async function runStatusCommand(params: {
@@ -1053,6 +1058,67 @@ describe("run-node script", () => {
       expect(requirement).toEqual({
         shouldBuild: true,
         reason: "dirty_watched_tree",
+      });
+    });
+  });
+
+  it("skips rebuilding when the dirty watched tree matches the build stamp signature", async () => {
+    await withTempDir({ prefix: "openclaw-run-node-" }, async (tmp) => {
+      const gitStatus = ` M ${ROOT_SRC}\n`;
+      await setupTrackedProject(tmp, {
+        files: {
+          [ROOT_SRC]: "export const value = 1;\n",
+          [BUILD_STAMP]: JSON.stringify({
+            builtAt: BUILD_TIME.getTime(),
+            head: "abc123",
+            dirtyTreeSignature: hashDirtyStatus(gitStatus),
+          }),
+        },
+        oldPaths: [ROOT_SRC, ROOT_TSCONFIG, ROOT_PACKAGE],
+        buildPaths: [DIST_ENTRY, BUILD_STAMP],
+      });
+
+      const requirement = resolveBuildRequirement(
+        createBuildRequirementDeps(tmp, {
+          gitHead: "abc123\n",
+          gitStatus,
+        }),
+      );
+
+      expect(requirement).toEqual({
+        shouldBuild: false,
+        reason: "clean",
+      });
+    });
+  });
+
+  it("rebuilds when a dirty watched file changes after the signed dirty-tree build", async () => {
+    await withTempDir({ prefix: "openclaw-run-node-" }, async (tmp) => {
+      const gitStatus = ` M ${ROOT_SRC}\n`;
+      await setupTrackedProject(tmp, {
+        files: {
+          [ROOT_SRC]: "export const value = 2;\n",
+          [BUILD_STAMP]: JSON.stringify({
+            builtAt: BUILD_TIME.getTime(),
+            head: "abc123",
+            dirtyTreeSignature: hashDirtyStatus(gitStatus),
+          }),
+        },
+        oldPaths: [ROOT_TSCONFIG, ROOT_PACKAGE],
+        buildPaths: [DIST_ENTRY, BUILD_STAMP],
+        newPaths: [ROOT_SRC],
+      });
+
+      const requirement = resolveBuildRequirement(
+        createBuildRequirementDeps(tmp, {
+          gitHead: "abc123\n",
+          gitStatus,
+        }),
+      );
+
+      expect(requirement).toEqual({
+        shouldBuild: true,
+        reason: "source_mtime_newer",
       });
     });
   });

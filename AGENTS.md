@@ -5,6 +5,7 @@ Telegraph style. Root rules only. Read scoped `AGENTS.md` before subtree work.
 ## Start
 
 - Repo: `https://github.com/openclaw/openclaw`
+- Local fork notes: record fork-only patches, upstream syncs, and carry changes in `FORK_CHANGELOG.md`.
 - Replies: repo-root refs only: `extensions/telegram/src/index.ts:80`. No absolute paths, no `~/`.
 - Run docs list first: `pnpm docs:list` if available; read relevant docs only.
 - High-confidence answers only when fixing/triaging: verify source, tests, shipped/current behavior, and dependency contracts before deciding.

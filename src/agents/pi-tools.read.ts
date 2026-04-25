@@ -501,6 +501,15 @@ async function appendMemoryFlushContent(params: {
     return;
   }
 
+  const parent = path.posix.dirname(params.relativePath);
+  if (parent && parent !== ".") {
+    await params.sandbox.bridge.mkdirp({
+      filePath: parent,
+      cwd: params.sandbox.root,
+      signal: params.signal,
+    });
+  }
+
   const existing = await readOptionalUtf8File({
     absolutePath: params.absolutePath,
     relativePath: params.relativePath,
@@ -511,14 +520,6 @@ async function appendMemoryFlushContent(params: {
     existing.length > 0 && !existing.endsWith("\n") && !params.content.startsWith("\n") ? "\n" : "";
   const next = `${existing}${separator}${params.content}`;
   if (params.sandbox) {
-    const parent = path.posix.dirname(params.relativePath);
-    if (parent && parent !== ".") {
-      await params.sandbox.bridge.mkdirp({
-        filePath: parent,
-        cwd: params.sandbox.root,
-        signal: params.signal,
-      });
-    }
     await params.sandbox.bridge.writeFile({
       filePath: params.relativePath,
       cwd: params.sandbox.root,

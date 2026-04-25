@@ -99,4 +99,78 @@ describe("runEmbeddedAttempt memory flush tool forwarding", () => {
       await fs.rm(workspaceDir, { recursive: true, force: true });
     }
   });
+
+  it("creates the parent directory before sandboxed append-only writes", async () => {
+    const workspaceDir = await fs.mkdtemp(path.join(os.tmpdir(), "openclaw-attempt-memory-flush-"));
+    const memoryDir = path.join(workspaceDir, "memory");
+    const memoryFile = path.join(workspaceDir, MEMORY_RELATIVE_PATH);
+
+    try {
+      const { wrapToolMemoryFlushAppendOnlyWrite } = await import("../../pi-tools.read.js");
+      const fallbackWrite = vi.fn(async () => {
+        throw new Error("append-only wrapper should not delegate to the base write tool");
+      });
+      const writeTool: AnyAgentTool = {
+        name: "write",
+        label: "write",
+        description: "Write content to a file.",
+        parameters: { type: "object", properties: {} },
+        execute: fallbackWrite,
+      };
+      const sandboxBridge = {
+        async stat(params: { filePath: string }) {
+          try {
+            const stat = await fs.stat(path.join(workspaceDir, params.filePath));
+            return {
+              type: stat.isDirectory() ? "directory" : "file",
+              size: stat.size,
+              mtimeMs: stat.mtimeMs,
+            };
+          } catch (error) {
+            if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+              return null;
+            }
+            throw error;
+          }
+        },
+        async readFile(params: { filePath: string }) {
+          return await fs.readFile(path.join(workspaceDir, params.filePath));
+        },
+        async mkdirp(params: { filePath: string }) {
+          await fs.mkdir(path.join(workspaceDir, params.filePath), { recursive: true });
+        },
+        async writeFile(params: { filePath: string; data: string | Buffer }) {
+          const target = path.join(workspaceDir, params.filePath);
+          await fs.mkdir(path.dirname(target), { recursive: true });
+          await fs.writeFile(target, params.data);
+        },
+      };
+      const wrapped = wrapToolMemoryFlushAppendOnlyWrite(writeTool, {
+        root: workspaceDir,
+        relativePath: MEMORY_RELATIVE_PATH,
+        sandbox: {
+          root: workspaceDir,
+          bridge: sandboxBridge as never,
+        },
+      });
+
+      await expect(
+        wrapped.execute("call-memory-flush-sandbox-mkdir", {
+          path: MEMORY_RELATIVE_PATH,
+          content: "first durable note",
+        }),
+      ).resolves.toMatchObject({
+        details: {
+          path: MEMORY_RELATIVE_PATH,
+          appendOnly: true,
+        },
+      });
+
+      await expect(fs.stat(memoryDir)).resolves.toBeDefined();
+      await expect(fs.readFile(memoryFile, "utf-8")).resolves.toBe("first durable note");
+      expect(fallbackWrite).not.toHaveBeenCalled();
+    } finally {
+      await fs.rm(workspaceDir, { recursive: true, force: true });
+    }
+  });
 });

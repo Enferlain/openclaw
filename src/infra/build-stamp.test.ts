@@ -18,7 +18,7 @@ describe("build-stamp script", () => {
       });
 
       await expect(fs.readFile(stampPath, "utf8")).resolves.toBe(
-        '{"builtAt":1700000000000,"head":"abc123","dirtyTreeSignature":null}\n',
+        '{"builtAt":1700000000000,"head":"abc123"}\n',
       );
     });
   });

@@ -34,17 +34,9 @@ export function writeBuildStamp(params = {}) {
     cwd,
     spawnSync: params.spawnSync,
   });
-  const dirtyTreeSignature =
-    typeof params.dirtyTreeSignature === "string" && params.dirtyTreeSignature.trim()
-      ? params.dirtyTreeSignature.trim()
-      : null;
 
   fsImpl.mkdirSync(distRoot, { recursive: true });
-  fsImpl.writeFileSync(
-    buildStampPath,
-    `${JSON.stringify({ builtAt: now(), head, dirtyTreeSignature })}\n`,
-    "utf8",
-  );
+  fsImpl.writeFileSync(buildStampPath, `${JSON.stringify({ builtAt: now(), head })}\n`, "utf8");
   return buildStampPath;
 }
 

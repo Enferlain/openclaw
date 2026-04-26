@@ -29,13 +29,6 @@ Keep it short and practical. This is not a copy of upstream `CHANGELOG.md`.
 - Why: Prevents sandbox write failures like `can't cd to /workspace/memory` when the daily memory folder has not been created yet.
 - Follow-up: Keep this until upstream has an equivalent fix and the sandbox memory write path stays green after rebases.
 
-## 2026-04-26
-
-- Area: launcher
-- Change: Teach `scripts/run-node.mjs` to reuse builds for the same unchanged dirty watched tree by storing a dirty-tree signature in `dist/.buildstamp`, with regression tests for the repeated-launch case.
-- Why: Stops `pnpm openclaw ...` from rebuilding on every launch just because the repo has local carry patches, while still rebuilding when those dirty source files actually change.
-- Follow-up: Re-check after upstream launcher changes; if upstream adopts a cleaner dirty-tree reuse strategy, drop this carry patch.
-
 ## 2026-04-22
 
 - Area: sync

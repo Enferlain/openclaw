@@ -9,7 +9,6 @@ export function resolveGitHead(params?: {
 
 export function writeBuildStamp(params?: {
   cwd?: string;
-  dirtyTreeSignature?: string | null;
   fs?: {
     mkdirSync(path: string, options?: { recursive?: boolean }): void;
     writeFileSync(path: string, data: string, encoding?: string): void;

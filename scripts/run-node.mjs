@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
@@ -180,41 +179,12 @@ const parseGitStatusPaths = (output) =>
     .map((entry) => normalizePath(entry.trim()))
     .filter(Boolean);
 
-const parseGitStatusLines = (output) =>
-  output
-    .split("\n")
-    .map((line) => line.trimEnd())
-    .filter(Boolean);
-
-const createDirtyTreeSignature = (output, isRelevantPath) => {
-  const relevantLines = parseGitStatusLines(output).filter((line) => {
-    const repoPaths = line
-      .slice(3)
-      .split(" -> ")
-      .map((entry) => normalizePath(entry.trim()))
-      .filter(Boolean);
-    return repoPaths.some((repoPath) => isRelevantPath(repoPath));
-  });
-  if (relevantLines.length === 0) {
-    return null;
-  }
-  return createHash("sha256").update(relevantLines.toSorted().join("\n")).digest("hex");
-};
-
 const hasDirtySourceTree = (deps) => {
   const output = readGitStatus(deps);
   if (output === null) {
     return null;
   }
   return parseGitStatusPaths(output).some((repoPath) => isBuildRelevantRunNodePath(repoPath));
-};
-
-const readDirtySourceTreeSignature = (deps) => {
-  const output = readGitStatus(deps);
-  if (output === null) {
-    return null;
-  }
-  return createDirtyTreeSignature(output, isBuildRelevantRunNodePath);
 };
 
 const isRuntimePostBuildRelevantPath = (repoPath) => {
@@ -261,13 +231,9 @@ const readJsonStamp = (filePath, deps) => {
     }
     const parsed = JSON.parse(raw);
     const head = typeof parsed?.head === "string" && parsed.head.trim() ? parsed.head.trim() : null;
-    const dirtyTreeSignature =
-      typeof parsed?.dirtyTreeSignature === "string" && parsed.dirtyTreeSignature.trim()
-        ? parsed.dirtyTreeSignature.trim()
-        : null;
-    return { mtime, head, dirtyTreeSignature };
+    return { mtime, head };
   } catch {
-    return { mtime, head: null, dirtyTreeSignature: null };
+    return { mtime, head: null };
   }
 };
 
@@ -364,19 +330,12 @@ export const resolveBuildRequirement = (deps) => {
     return { shouldBuild: true, reason: "git_head_changed" };
   }
   if (currentHead) {
-    const dirtyTreeSignature = readDirtySourceTreeSignature(deps);
-    if (dirtyTreeSignature) {
-      if (stamp.dirtyTreeSignature !== dirtyTreeSignature) {
-        return { shouldBuild: true, reason: "dirty_watched_tree" };
-      }
-    } else {
-      const dirty = hasDirtySourceTree(deps);
-      if (dirty === true) {
-        return { shouldBuild: true, reason: "dirty_watched_tree" };
-      }
-      if (dirty === false) {
-        return { shouldBuild: false, reason: "clean" };
-      }
+    const dirty = hasDirtySourceTree(deps);
+    if (dirty === true) {
+      return { shouldBuild: true, reason: "dirty_watched_tree" };
+    }
+    if (dirty === false) {
+      return { shouldBuild: false, reason: "clean" };
     }
   }
 
@@ -804,10 +763,8 @@ const syncRuntimeArtifactsAndStamp = async (deps) => {
 
 const writeBuildStamp = (deps) => {
   try {
-    const dirtyTreeSignature = readDirtySourceTreeSignature(deps);
     writeDistBuildStamp({
       cwd: deps.cwd,
-      dirtyTreeSignature,
       fs: deps.fs,
       spawnSync: deps.spawnSync,
     });
